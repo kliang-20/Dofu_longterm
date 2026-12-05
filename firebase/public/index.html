@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Fleet</title>
+<style>
+  :root { --bg:#f7f6f3; --card:#fff; --ink:#1f2328; --mute:#6b7280; --line:#e5e3de;
+          --ok:#1f8a4c; --warn:#b7791f; --bad:#c0392b; --none:#d1d5db; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16171a; --card:#1e2024; --ink:#e8e6e3; --mute:#9aa0a6; --line:#2e3136;
+            --none:#3a3d42; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  main { padding:16px 20px; overflow-x:auto; }
+  .summary { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:120px; }
+  .tile b { font-size:22px; display:block; }
+  .tile span { color:var(--mute); font-size:12px; }
+  table { border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; min-width:100%; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; vertical-align:middle; }
+  th { font-size:12px; color:var(--mute); font-weight:600; }
+  tr.row { cursor:pointer; }
+  tr.row:hover td { background:color-mix(in srgb, var(--ink) 4%, transparent); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#fff; }
+  .ok { background:var(--ok); } .warn { background:var(--warn); } .bad { background:var(--bad); }
+  .day { display:inline-flex; flex-direction:column; align-items:center; gap:2px; margin-right:6px; font-size:10px; color:var(--mute); }
+  .dots { display:flex; gap:2px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--none); }
+  .dot.on { background:var(--ok); } .dot.late { background:var(--warn); } .dot.miss { background:var(--bad); }
+  .macro { font-weight:700; font-size:12px; }
+  .macro.y { color:var(--ok); } .macro.n { color:var(--bad); } .macro.u { color:var(--mute); }
+  .issues { color:var(--bad); font-size:12px; white-space:normal; max-width:280px; }
+  .mute { color:var(--mute); }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; font-size:12px; }
+  #login { padding:60px 20px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lantern fleet check-ins</h1>
+  <span id="who" class="mute"></span>
+  <button id="refresh" hidden>Refresh</button>
+  <button id="signout" hidden>Sign out</button>
+</header>
+<div id="login" hidden>
+  <p>Sign in with an approved researcher account.</p>
+  <button id="signin">Sign in with Google</button>
+  <p id="err" class="issues"></p>
+</div>
+<main id="app" hidden>
+  <div class="summary" id="summary"></div>
+  <table>
+    <thead><tr>
+      <th>Robot</th><th>Status</th><th>Last check-in</th><th>Macro today</th><th>Last session</th><th>Network</th>
+      <th>Last 7 days &nbsp;<span class="mute">(● morning ● night · ✓ macro)</span></th><th>Issues</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <h3 id="detailTitle" hidden></h3>
+  <div id="sessions" hidden></div>
+  <pre id="detail" hidden></pre>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, getDocs, query, where }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ── Paste your web app config (Project settings → General → Your apps) ──
+const firebaseConfig = {
+  apiKey: "AIzaSyCcSXaFiqgafa22cHsOREeLWpS-_DUgEhw",
+  authDomain: "dofu-test.firebaseapp.com",
+  projectId: "dofu-test"
+};
+const MORNING_GRACE_MIN = 60;   // flag "missed morning" this long after wake time
+const NIGHT_GRACE_MIN   = 45;   // flag "missed night" this long after night_time
+const DAYS = 7;
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = (id) => document.getElementById(id);
+const pings = {};    // dev -> {pingId: data}
+const robots = {};   // dev -> robot doc
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const at = (dayIso, hh, mm) => { const [y,m,d] = dayIso.split("-").map(Number); return new Date(y, m-1, d, hh, mm); };
+const ago = (ts) => {
+  if (!ts) return "never";
+  const m = Math.round((Date.now() - ts.toMillis()) / 60000);
+  return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m/60)} h ago` : `${Math.round(m/1440)} d ago`;
+};
+
+$("signin").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $("err").textContent = e.message);
+$("signout").onclick = () => signOut(auth);
+$("refresh").onclick = load;
+
+onAuthStateChanged(auth, (user) => {
+  $("login").hidden = !!user; $("app").hidden = !user;
+  $("signout").hidden = $("refresh").hidden = !user;
+  $("who").textContent = user ? user.email : "";
+  if (user) load();
+});
+setInterval(() => auth.currentUser && load(), 30 * 60 * 1000);  // ~300 reads per load; keeps a tab left open well under the free 50k/day
+
+async function load() {
+  try {
+    const cutoff = iso(addDays(new Date(), -DAYS));
+    const rs = await getDocs(collection(db, "robots"));
+    await Promise.all(rs.docs.map(async (r) => {
+      robots[r.id] = r.data();
+      const ps = await getDocs(query(collection(db, "robots", r.id, "pings"), where("local_date", ">=", cutoff)));
+      pings[r.id] = Object.fromEntries(ps.docs.map(p => [p.id, p.data()]));
+    }));
+    render();
+  } catch (e) {
+    $("rows").innerHTML = `<tr><td colspan="8" class="issues">${e.message} — is your email listed in firestore.rules?</td></tr>`;
+  }
+}
+
+function macroFor(dev, day) {
+  const p = pings[dev] || {};
+  const night = p[`${day}_night`];
+  if (night) return night.session.macro_completed_today;
+  const nextMorning = p[`${iso(addDays(at(day,12,0),1))}_morning`];
+  if (nextMorning) return nextMorning.session.macro_completed_yesterday;
+  return null;
+}
+
+function assess(dev) {
+  const r = robots[dev], p = pings[dev] || {}, now = new Date();
+  const today = iso(now), yesterday = iso(addDays(now, -1));
+  const wake = r.sleep_end_hour ?? 7;
+  const [nh, nm] = (r.night_time || "23:55").split(":").map(Number);
+  const problems = [], warnings = [];
+
+  const firstDay = Object.values(p).map(x => x.local_date).sort()[0] || today;
+  if (now > new Date(at(today, wake, 5).getTime() + MORNING_GRACE_MIN*60000) && !p[`${today}_morning`])
+    problems.push("missed morning check-in");
+  if (yesterday >= firstDay && now > new Date(at(yesterday, nh, nm).getTime() + NIGHT_GRACE_MIN*60000) && !p[`${yesterday}_night`])
+    problems.push("missed last night's check-in");
+
+  const s = r.last_ping?.system || {};
+  if (s.nodes_down?.length) problems.push(`nodes down: ${s.nodes_down.join(", ")}`);
+  if (s.mqtt_ok === false) problems.push("MQTT broker unreachable");
+  if (s.ntp_synced === false) warnings.push("clock not NTP-synced");
+  if (s.disk_free_mb != null && s.disk_free_mb < 500) warnings.push(`low disk (${s.disk_free_mb} MB)`);
+  if (s.cpu_temp_c != null && s.cpu_temp_c > 75) warnings.push(`hot (${s.cpu_temp_c}°C)`);
+  if (r.last_ping?.session?.state_file_ok === false) warnings.push("deployment_state.json unreadable");
+  if (r.last_ping?.late) warnings.push("last check-in was late (robot was off/offline)");
+  const sig = r.last_ping?.net?.signal_pct;
+  if (sig != null && sig < 40) warnings.push(`weak Wi-Fi (${sig}%)`);
+  const ls = r.last_session;
+  if (ls && (ls.end_reason === "interrupted" || ls.end_reason === "error"))
+    warnings.push(`last session ${ls.end_reason} (${ls.study_date})`);
+  const status = problems.length ? "bad" : warnings.length ? "warn" : "ok";
+  return { status, issues: [...problems, ...warnings] };
+}
+
+const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hhmm = (ts) => ts?.toDate ? ts.toDate().toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "";
+
+function sessionCell(ls) {
+  if (!ls) return '<span class="mute">none yet</span>';
+  const ok = ls.end_reason === "finished";
+  return `${esc(ls.type)} <span class="macro ${ok ? "y" : "n"}">${esc(ls.end_reason)}</span><br>
+          <span class="mute">${esc(hhmm(ls.ended_at))}${ls.duration_s != null ? ` · ${Math.round(ls.duration_s/60)} min` : ""}</span>`;
+}
+
+function netCell(n) {
+  if (!n) return '<span class="mute">—</span>';
+  const weak = n.signal_pct != null && n.signal_pct < 40;
+  return `${esc(n.connection ?? "—")}<br><span class="mute">${esc(n.ip ?? "")}</span>
+          ${n.signal_pct != null ? `<span class="${weak ? "issues" : "mute"}"> · ${n.signal_pct}%</span>` : ""}`;
+}
+
+async function showSessions(dev) {
+  const el = $("sessions");
+  el.hidden = false;
+  el.innerHTML = '<p class="mute">Loading sessions…</p>';
+  try {
+    const cutoff = iso(addDays(new Date(), -DAYS));
+    const qs = await getDocs(query(collection(db, "robots", dev, "sessions"), where("study_date", ">=", cutoff)));
+    const rows = qs.docs.map(d => d.data()).sort((a, b) => (b.started_at?.toMillis?.() ?? 0) - (a.started_at?.toMillis?.() ?? 0));
+    el.innerHTML = rows.length ? `<table><thead><tr><th>Started</th><th>Type</th><th>Trigger</th><th>Result</th><th>Minutes</th><th>Cancelled by</th></tr></thead><tbody>${
+      rows.map(x => `<tr><td>${esc(hhmm(x.started_at))}</td><td>${esc(x.type)}</td><td>${esc(x.trigger)}</td>
+        <td><span class="macro ${x.end_reason === "finished" ? "y" : x.status === "in_progress" ? "u" : "n"}">${esc(x.end_reason ?? x.status)}</span></td>
+        <td>${x.duration_s != null ? (x.duration_s/60).toFixed(1) : ""}</td><td class="mute">${esc(x.cancel_cause)}</td></tr>`).join("")
+    }</tbody></table>` : `<p class="mute">No sessions in the last ${DAYS} days.</p>`;
+  } catch (e) {
+    el.innerHTML = `<p class="issues">${esc(e.message)}</p>`;
+  }
+}
+
+function render() {
+  const devs = Object.keys(robots).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const today = iso(new Date());
+  let nOk = 0, nBad = 0, nMacro = 0, nMacroYest = 0;
+  const yest = iso(addDays(new Date(), -1));
+
+  $("rows").innerHTML = devs.map((dev) => {
+    const r = robots[dev], a = assess(dev), p = pings[dev] || {};
+    if (a.status === "bad") nBad++; else nOk++;
+    const mt = macroFor(dev, today) === true ||
+      (r.last_ping?.local_date === today && r.last_ping?.session?.macro_completed_today === true);
+    if (mt) nMacro++;
+    if (macroFor(dev, yest)) nMacroYest++;
+
+    const strip = [...Array(DAYS).keys()].reverse().map((i) => {
+      const day = iso(addDays(new Date(), -i));
+      const dot = (slot) => {
+        const x = p[`${day}_${slot}`];
+        return `<span class="dot ${x ? (x.late ? "late" : "on") : ""}" title="${slot}${x ? " " + x.created_at : " — none"}"></span>`;
+      };
+      const m = macroFor(dev, day);
+      return `<span class="day">${day.slice(5)}<span class="dots">${dot("morning")}${dot("night")}</span>
+              <span class="macro ${m === true ? "y" : m === false ? "n" : "u"}">${m === true ? "✓" : m === false ? "✗" : "·"}</span></span>`;
+    }).join("");
+
+    const label = { ok: "OK", warn: "Check", bad: "Attention" }[a.status];
+    return `<tr class="row" data-dev="${dev}">
+      <td><b>${dev}</b><br><span class="mute">day ${r.last_ping?.session?.deployment_day ?? "?"}</span></td>
+      <td><span class="pill ${a.status}">${label}</span></td>
+      <td>${ago(r.last_received_at)}<br><span class="mute">${r.last_slot ?? ""}</span></td>
+      <td>${mt ? '<span class="macro y">✓ done</span>' : '<span class="mute">not yet</span>'}</td>
+      <td>${sessionCell(r.last_session)}</td>
+      <td>${netCell(r.last_ping?.net)}</td>
+      <td>${strip}</td>
+      <td class="issues">${a.issues.join("; ")}</td></tr>`;
+  }).join("") || `<tr><td colspan="8" class="mute">No robots have checked in yet.</td></tr>`;
+
+  $("summary").innerHTML = `
+    <div class="tile"><b>${devs.length}</b><span>robots</span></div>
+    <div class="tile"><b>${nOk}</b><span>healthy</span></div>
+    <div class="tile"><b>${nBad}</b><span>need attention</span></div>
+    <div class="tile"><b>${nMacro}/${devs.length}</b><span>macro done today</span></div>
+    <div class="tile"><b>${nMacroYest}/${devs.length}</b><span>macro done yesterday</span></div>`;
+
+  document.querySelectorAll("tr.row").forEach((tr) => tr.onclick = () => {
+    const dev = tr.dataset.dev;
+    $("detailTitle").hidden = $("detail").hidden = false;
+    $("detailTitle").textContent = `${dev} — sessions (last ${DAYS} days) and latest check-in`;
+    $("detail").textContent = JSON.stringify(robots[dev].last_ping, null, 2);
+    showSessions(dev);
+    $("detail").scrollIntoView({ behavior: "smooth" });
+  });
+}
+</script>
+</body>
+</html>

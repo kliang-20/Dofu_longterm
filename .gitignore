@@ -1,0 +1,21 @@
+# Python build/cache
+__pycache__/
+*.pyc
+*.egg-info/
+*.bak
+
+# macOS
+.DS_Store
+
+# Runtime data and participant logs (never commit)
+data/
+
+# Robot credentials (normally live at ~/lantern/firebase.json on the Pi, not here)
+firebase-credentials*.json
+
+# Background music tracks are over GitHub's 100 MB per-file limit; keep them in the zip / shared drive
+src/lantern_actuators/music/birds.wav
+src/lantern_actuators/music/guitar.wav
+src/lantern_actuators/music/relax.wav
+src/lantern_actuators/music/sooth.wav
+src/lantern_actuators/music/spacey.wav

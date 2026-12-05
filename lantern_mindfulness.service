@@ -1,0 +1,19 @@
+[Unit]
+Description=Lantern Mindfulness Service
+After=network.target pigpiod-local.service mosquitto.service
+
+[Service]
+Type=simple
+User=lantern-mindfulness-3
+WorkingDirectory=/home/lantern-mindfulness-3/lantern
+Environment="PYTHONUNBUFFERED=1"
+ExecStartPre=/bin/sleep 15
+ExecStartPre=/bin/ln -sf /home/lantern-mindfulness-3/lantern/asoundrc.txt /home/lantern-mindfulness-3/.asoundrc
+ExecStart=/home/lantern-mindfulness-3/lantern/venv/bin/python /home/lantern-mindfulness-3/lantern/src/tools/launch.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/home/lantern-mindfulness-3/lantern/data/logs/service.log
+StandardError=append:/home/lantern-mindfulness-3/lantern/data/logs/service.log
+
+[Install]
+WantedBy=multi-user.target

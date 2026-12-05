@@ -1,0 +1,32 @@
+pcm.voicehat_dmix {
+    type dmix
+    ipc_key 1026
+    ipc_perm 0666
+    slave {
+        pcm "hw:CARD=sndrpigooglevoi,DEV=0"
+        format S32_LE
+        rate 48000
+        channels 2
+    }
+}
+
+pcm.voicehat_vol {
+    type softvol
+    slave.pcm "voicehat_dmix"
+    control {
+        name "Master"
+        card sndrpigooglevoi
+    }
+    max_dB 0.0
+    resolution 256
+}
+
+pcm.voicehat {
+    type plug
+    slave.pcm "voicehat_vol"
+}
+
+ctl.voicehat {
+    type hw
+    card sndrpigooglevoi
+}

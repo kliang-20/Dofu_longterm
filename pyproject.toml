@@ -1,0 +1,25 @@
+# /opt/lantern/pyproject.toml
+
+[project]
+name = "lantern"
+version = "0.1.0"
+description = "Lantern mindfulness robot software"
+dependencies = [
+    "paho-mqtt",
+    "aiomqtt",
+    "pyyaml",
+    "pigpio",
+    "gpiozero",
+    "smbus2",
+    "pyserial",
+    "transitions",
+    "psutil"
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["lantern_common", "lantern_actuators", "lantern_sensors", "lantern_brain", "lantern_logging", "lantern_cloud"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

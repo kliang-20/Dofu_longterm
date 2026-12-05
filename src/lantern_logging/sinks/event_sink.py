@@ -1,0 +1,107 @@
+from __future__ import annotations
+import asyncio, time, logging, getpass
+from typing import Any, Optional
+
+from lantern_common.mqtt import mqtt_subscribe
+from ..config import LoggingConfig
+from ..wal_writer import JSONLWal
+from ..schemas import make_event
+
+log = logging.getLogger("lantern_logging.events")
+
+
+def _topic_str(t: Any) -> str:
+    """Coerce broker-specific topic objects to a plain str."""
+    if isinstance(t, str):
+        return t
+    for attr in ("name", "topic", "value"):
+        v = getattr(t, attr, None)
+        if isinstance(v, str):
+            return v
+    return str(t)
+
+
+class EventSink:
+    """Selective event sink that logs important discrete events.
+
+    Logs: touch gestures, hold state changes, FSM transitions,
+          modulation changes, and session lifecycle.
+    Phase transitions are omitted — they are stamped on every current_sample row.
+    """
+    
+    def __init__(self, cfg: LoggingConfig, session_id_getter):
+        self.cfg = cfg
+        self.session_id_getter = session_id_getter
+        self.device_id = getpass.getuser()
+        self.wal = JSONLWal(cfg.events_path, cfg.events_rotate_mb, cfg.events_rotate_seconds)
+        self._last_touch_state: Optional[bool] = None
+
+    def _log(self, event_type: str, data: dict) -> None:
+        """Write event to WAL."""
+        evt = make_event(event_type, {"dev": self.device_id, **data}, time.time(), self.session_id_getter())
+        self.wal.append(evt)
+
+    async def run(self):
+        log.info("EventSink starting")
+        async for topic, payload in mqtt_subscribe("lantern/#"):
+            try:
+                t = _topic_str(topic)
+                
+                if t == "lantern/sensor/touch":
+                    self._on_touch(payload)
+                elif t == "lantern/sensor/touch/gesture":
+                    self._on_gesture(payload)
+                elif t == "lantern/state/fsm":
+                    self._on_fsm(payload)
+                elif t == "lantern/event/meditation_session_started":
+                    self._on_session_start(payload)
+                elif t == "lantern/event/meditation_session_finished":
+                    self._on_session_end(payload)
+                    
+            except Exception:
+                log.exception("EventSink error on %r", topic)
+
+    def _on_touch(self, p: dict) -> None:
+        """Log touch state changes only."""
+        touched = p.get("touched", False)
+        if touched != self._last_touch_state:
+            self._last_touch_state = touched
+            self._log("touch", {"touched": touched})
+
+    def _on_gesture(self, p: dict) -> None:
+        """Log touch gestures."""
+        self._log("touch", {"gesture": p.get("gesture", "unknown")})
+
+    def _on_fsm(self, p: dict) -> None:
+        """Log FSM state transitions."""
+        self._log("fsm", {
+            "from": p.get("from", "unknown"),
+            "to": p.get("state", "unknown"),
+            "trigger": p.get("trigger", "unknown"),
+        })
+
+    def _on_session_start(self, p: dict) -> None:
+        """Log session start."""
+        self._log("session_start", {
+            "id": p.get("session_id", "unknown"),
+            "kind": p.get("kind", "unknown"),
+            "trigger": p.get("trigger", "unknown"),
+            "escalation": p.get("escalation", 0),
+        })
+
+    def _on_session_end(self, p: dict) -> None:
+        """Log session end."""
+        data = {
+            "id": p.get("session_id", "unknown"),
+            "kind": p.get("kind", "unknown"),
+            "status": p.get("result", "unknown"),
+            "dur_s": round(p.get("duration_s", 0.0), 1),
+        }
+        if "final_scale" in p:
+            data["final_scale"] = round(p["final_scale"], 2)
+        if "final_stress" in p:
+            data["final_stress"] = p["final_stress"]
+        self._log("session_end", data)
+
+    def close(self):
+        self.wal.close()
