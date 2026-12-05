@@ -3,8 +3,8 @@ Lantern cloud heartbeat
 -----------------------
 Sends two check-ins a day from each robot to Firestore:
 
-  morning  — `morning_delay_min` minutes after orchestrator.sleep_end_hour
-             (i.e. just after the robot wakes up)
+  morning  — at `morning_time` (default 07:05), reporting system health and
+             whether yesterday's macro session was completed
   night    — at `night_time` (default 23:55), reporting whether the participant
              completed the macro (full) session today
 
@@ -94,14 +94,13 @@ class CloudConfig:
 
         self.enabled: bool = bool(cfg.get("enabled", True))
         self.credentials = _expand(cfg.get("credentials", "~/lantern/firebase.json"))
-        self.morning_delay_min: int = int(cfg.get("morning_delay_min", 5))
+        mh, mm = str(cfg.get("morning_time", "07:05")).split(":")
+        self.morning_hour, self.morning_minute = int(mh), int(mm)
         hh, mm = str(cfg.get("night_time", "23:55")).split(":")
         self.night_hour, self.night_minute = int(hh), int(mm)
         self.retry_s: int = int(cfg.get("retry_s", 300))
         self.late_grace_min: int = int(cfg.get("late_grace_min", 15))
 
-        self.sleep_end_hour: int = int(orch.get("sleep_end_hour", 7))
-        self.sleep_start_hour: int = int(orch.get("sleep_start_hour", 21))
         self.nudge_hours = list(orch.get("nudge_hours", [15]))
 
         data_dir = _expand(logging_cfg.get("data_dir", "~/lantern/data"))
@@ -114,8 +113,7 @@ class CloudConfig:
         self.mqtt_port = int(mqtt.get("port", 1883))
 
     def slot_times(self, day: date) -> dict[str, datetime]:
-        morning = datetime(day.year, day.month, day.day, self.sleep_end_hour) \
-            + timedelta(minutes=self.morning_delay_min)
+        morning = datetime(day.year, day.month, day.day, self.morning_hour, self.morning_minute)
         night = datetime(day.year, day.month, day.day, self.night_hour, self.night_minute)
         return {"morning": morning, "night": night}
 
@@ -193,7 +191,7 @@ class FirestoreClient:
             "last_slot": slot,
             "last_ping": ping,
             f"last_{slot}_date": ping["local_date"],
-            "sleep_end_hour": ping["config"]["sleep_end_hour"],
+            "morning_time": ping["config"]["morning_time"],
             "night_time": ping["config"]["night_time"],
         }
         writes = [
@@ -287,7 +285,7 @@ def _read_json(path: Path) -> dict:
 
 
 def session_summary(cfg: CloudConfig, today: date) -> dict:
-    """Macro/micro completion from the orchestrator's deployment_state.json."""
+    """Macro session completion from the orchestrator's deployment_state.json."""
     st = _read_json(cfg.deployment_state)
     times = []
     for s in st.get("session_times", []):
@@ -313,7 +311,6 @@ def session_summary(cfg: CloudConfig, today: date) -> dict:
                 break
             missed += 1
 
-    micro_today = st.get("daily_micro_count", 0) if st.get("micro_count_date") == today.isoformat() else 0
     today_times = sorted(t for t in times if t.date() == today)
     return {
         "state_file_ok": bool(st),
@@ -321,7 +318,6 @@ def session_summary(cfg: CloudConfig, today: date) -> dict:
         "macro_count_today": len(today_times),
         "macro_times_today": [t.strftime("%H:%M") for t in today_times],
         "macro_completed_yesterday": yesterday in days_with_session,
-        "micro_count_today": int(micro_today),
         "missed_streak_days": missed,
         "deployment_start": start.isoformat() if start else None,
         "deployment_day": (today - start).days + 1 if start else None,
@@ -397,8 +393,7 @@ def build_ping(cfg: CloudConfig, device_id: str, slot: str,
         # Deliberately not the SSID: home network names often identify the household.
         "net": get_network_info(),
         "config": {
-            "sleep_start_hour": cfg.sleep_start_hour,
-            "sleep_end_hour": cfg.sleep_end_hour,
+            "morning_time": f"{cfg.morning_hour:02d}:{cfg.morning_minute:02d}",
             "nudge_hours": cfg.nudge_hours,
             "night_time": f"{cfg.night_hour:02d}:{cfg.night_minute:02d}",
         },

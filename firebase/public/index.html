@@ -79,7 +79,7 @@ const firebaseConfig = {
   authDomain: "dofu-test.firebaseapp.com",
   projectId: "dofu-test"
 };
-const MORNING_GRACE_MIN = 60;   // flag "missed morning" this long after wake time
+const MORNING_GRACE_MIN = 60;   // flag "missed morning" this long after the morning check-in time
 const NIGHT_GRACE_MIN   = 45;   // flag "missed night" this long after night_time
 const DAYS = 7;
 
@@ -138,12 +138,13 @@ function macroFor(dev, day) {
 function assess(dev) {
   const r = robots[dev], p = pings[dev] || {}, now = new Date();
   const today = iso(now), yesterday = iso(addDays(now, -1));
-  const wake = r.sleep_end_hour ?? 7;
+  // morning_time from current robots; older robots only report sleep_end_hour (check-in at +5 min)
+  const [mh, mm] = (r.morning_time || `${String(r.sleep_end_hour ?? 7).padStart(2, "0")}:05`).split(":").map(Number);
   const [nh, nm] = (r.night_time || "23:55").split(":").map(Number);
   const problems = [], warnings = [];
 
   const firstDay = Object.values(p).map(x => x.local_date).sort()[0] || today;
-  if (now > new Date(at(today, wake, 5).getTime() + MORNING_GRACE_MIN*60000) && !p[`${today}_morning`])
+  if (now > new Date(at(today, mh, mm).getTime() + MORNING_GRACE_MIN*60000) && !p[`${today}_morning`])
     problems.push("missed morning check-in");
   if (yesterday >= firstDay && now > new Date(at(yesterday, nh, nm).getTime() + NIGHT_GRACE_MIN*60000) && !p[`${yesterday}_night`])
     problems.push("missed last night's check-in");

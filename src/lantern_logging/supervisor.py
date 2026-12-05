@@ -69,8 +69,6 @@ async def _session_watcher(cfg: LoggingConfig):
             if _health_sink and status == "ok":
                 if kind == "macro":
                     _health_sink.record_macro()
-                elif kind == "micro":
-                    _health_sink.record_micro()
             
             log.info("Session finished: %s status=%s", sid, status)
             _current_session_id = None

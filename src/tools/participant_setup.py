@@ -3,7 +3,7 @@
 participant_setup.py - Deployment configuration wizard
 -------------------------------------------------------
 Walks through every config.yml setting that changes per participant:
-deployment date, meditation reminder time, sleep schedule, guide voice,
+deployment date, meditation reminder time, guide voice,
 and background music. Saves everything in one write at the end.
 
 Usage:
@@ -144,16 +144,6 @@ async def ask_deployment_date() -> str:
         return today
 
 
-async def ask_hour(prompt: str, default: int) -> int:
-    while True:
-        raw = (await ainput(f"{prompt} [{default}] > ")).strip()
-        if not raw:
-            return default
-        if raw.isdigit() and 0 <= int(raw) <= 23:
-            return int(raw)
-        print("Enter a number between 0 and 23.")
-
-
 async def ask_nudge_hours() -> list[int]:
     print("Enter the hour(s) the lantern should send a meditation reminder.")
     print("Use 24-hour format. Separate multiple hours with spaces (e.g. 15 20).")
@@ -259,8 +249,6 @@ async def select_bg_music(tracks: list[str]) -> list[str]:
 def save_config(
     deployment_start: str,
     nudge_hours: list[int],
-    sleep_start: int,
-    sleep_end: int,
     guide_id: str,
     bg_music: list[str],
 ):
@@ -279,8 +267,6 @@ def save_config(
 
     content = re.sub(r'(deployment_start:\s*)\S+',        r'\g<1>' + deployment_start, content, count=1)
     content = re.sub(r'(nudge_hours:\s*)\[.*?\]',         r'\g<1>' + nudge_yaml,       content, count=1)
-    content = re.sub(r'(sleep_start_hour:\s*)\d+',        r'\g<1>' + str(sleep_start), content, count=1)
-    content = re.sub(r'(sleep_end_hour:\s*)\d+',          r'\g<1>' + str(sleep_end),   content, count=1)
     content = re.sub(r'(guide_id:\s*)\S+',                r'\g<1>' + guide_id,         content, count=1)
     content = re.sub(r'(bg_music:\s*)\[.*?\]',            r'\g<1>' + bg_yaml,          content, count=1)
 
@@ -299,8 +285,6 @@ async def run(speaker_ready: asyncio.Event, done: asyncio.Event):
 
     print("\n\033[36m── Schedule ─────────────────────────────────────────────\033[0m")
     nudge_hours  = await ask_nudge_hours()
-    sleep_start  = await ask_hour("Bedtime hour (lantern goes quiet)", default=21)
-    sleep_end    = await ask_hour("Wake-up hour (lantern activates)",  default=7)
 
     # ── Audio questions (wait for speaker) ───────────────────────────
     print("\n\033[36m── Audio — waiting for speaker node…\033[0m")
@@ -329,7 +313,6 @@ async def run(speaker_ready: asyncio.Event, done: asyncio.Event):
     _header("REVIEW")
     print(f"  Deployment start : {deployment_start}")
     print(f"  Reminder hour(s) : {nudge_hours}")
-    print(f"  Sleep window     : {sleep_start}:00 – {sleep_end}:00")
     print(f"  Volume           : {volume}")
     print(f"  Guide voice      : {guide_id.capitalize()}")
     print(f"  Background music : {', '.join(bg_music)}")
@@ -337,7 +320,7 @@ async def run(speaker_ready: asyncio.Event, done: asyncio.Event):
 
     confirm = (await ainput("Save these settings? (y/n) > ")).strip().lower()
     if confirm.startswith("y"):
-        save_config(deployment_start, nudge_hours, sleep_start, sleep_end, guide_id, bg_music)
+        save_config(deployment_start, nudge_hours, guide_id, bg_music)
         print(f"\033[32m\n✔ config.yml updated.\033[0m")
     else:
         print("Aborted — config.yml unchanged.")

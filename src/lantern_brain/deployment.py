@@ -44,18 +44,9 @@ class DeploymentTracker:
                 self.session_times = [
                     datetime.fromisoformat(dt) for dt in data.get("session_times", [])
                 ]
-                # Load micro session tracking
-                micro_date_str = data.get("micro_count_date")
-                if micro_date_str and date.fromisoformat(micro_date_str) == date.today():
-                    self.daily_micro_count = data.get("daily_micro_count", 0)
-                    self.micro_count_date = date.today()
-                else:
-                    # New day - reset count
-                    self.daily_micro_count = 0
-                    self.micro_count_date = date.today()
                 log.info(
                     f"Loaded deployment state: started {self.deployment_start}, "
-                    f"{len(self.session_times)} sessions, {self.daily_micro_count} micro today"
+                    f"{len(self.session_times)} sessions"
                 )
             except Exception as e:
                 log.warning(f"Failed to load state, initializing: {e}")
@@ -77,8 +68,6 @@ class DeploymentTracker:
         else:
             self.deployment_start = date.today()
         self.session_times = []
-        self.daily_micro_count = 0
-        self.micro_count_date = date.today()
         self._save_state()
         log.info(f"Initialized new deployment starting {self.deployment_start}")
 
@@ -88,8 +77,6 @@ class DeploymentTracker:
         data = {
             "deployment_start": self.deployment_start.isoformat(),
             "session_times": sorted(dt.isoformat() for dt in self.session_times),
-            "daily_micro_count": self.daily_micro_count,
-            "micro_count_date": self.micro_count_date.isoformat(),
         }
         with open(self.state_file, "w") as f:
             json.dump(data, f, indent=2)
@@ -100,26 +87,6 @@ class DeploymentTracker:
         self.session_times.append(now)
         self._save_state()
         log.info(f"Recorded session at {now.isoformat()}")
-
-    def record_micro_session(self):
-        """Record that a micro session was completed, with daily reset."""
-        today = date.today()
-        # Reset count if it's a new day
-        if self.micro_count_date != today:
-            self.daily_micro_count = 0
-            self.micro_count_date = today
-        self.daily_micro_count += 1
-        self._save_state()
-        log.info(f"Recorded micro session ({self.daily_micro_count} today)")
-
-    def get_daily_micro_count(self) -> int:
-        """Get today's micro session count, resetting if it's a new day."""
-        today = date.today()
-        if self.micro_count_date != today:
-            self.daily_micro_count = 0
-            self.micro_count_date = today
-            self._save_state()
-        return self.daily_micro_count
 
     def get_missed_days(self) -> int:
         """Count consecutive days without a session (resets immediately on session completion)."""
@@ -165,7 +132,6 @@ class DeploymentTracker:
             "missed_streak": self.get_missed_days(),
             "current_base_inflation": self.get_current_base_inflation(),
             "session_today": today in session_dates,
-            "micro_sessions_today": self.get_daily_micro_count(),
         }
 
 

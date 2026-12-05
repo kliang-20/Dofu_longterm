@@ -7,7 +7,7 @@ logging:
 cloud:
   enabled: true
   credentials: ~/lantern/firebase.json   # per-robot login, created by firebase/provision_robot.py
-  morning_delay_min: 5     # morning check-in = orchestrator.sleep_end_hour + this
+  morning_time: "07:05"    # morning check-in (system health, yesterday's macro result)
   night_time: "23:55"      # night check-in (includes macro completed today)
   retry_s: 300             # retry interval while offline
   late_grace_min: 15
@@ -74,14 +74,9 @@ guidance:
       skip_stage1_mid: true  # stage-1.wav already contains this content
   bg_music: [relax] # randomly picked each session (.wav added automatically)
 orchestrator:
-  sleep_start_hour: 21     # 9pm - lantern goes inactive
-  sleep_end_hour: 7        # 7am - lantern wakes up
   nudge_hours: [15]        # meditation reminder hour(s), 24h clock
   nudge_minute: 0          # minute within the hour (default 3:00pm)
   nudge_timeout_minutes: 45
-  daily_micro_limit: 8
-  micro_fallback_minute: 55
-  presence_clear_minutes: 5
   nudge:
     target: 100            # position to inflate to during nudge (0-100)
     pulse_low: 80          # lower bound of pulse when user present

@@ -4,10 +4,10 @@ Each robot sends two check-ins a day to Firestore:
 
 | Slot | When | What it reports |
 |---|---|---|
-| `morning` | `sleep_end_hour` + 5 min (e.g. 07:05) | system health, yesterday's macro result |
+| `morning` | `morning_time` (default 07:05) | system health, yesterday's macro result |
 | `night` | 23:55 | system health, **whether the macro session was completed today** (count + times) |
 
-It also uploads a record of **every meditation session** (macro, micro, preview): when it started and ended, how it ended (finished / cancelled / error / interrupted), and what cancelled it.
+It also uploads a record of **every meditation session** (macro, preview): when it started and ended, how it ended (finished / cancelled / error / interrupted), and what cancelled it.
 
 A dashboard (Firebase Hosting) shows the fleet, flags missed check-ins, nodes that are down, clock/disk/Wi-Fi problems, each robot's last session and network, and a 7-day morning/night/macro strip per robot. Click a robot to see its sessions from the last 7 days.
 
@@ -91,13 +91,13 @@ Authentication → Settings → User actions → uncheck *Enable create (sign-up
 cloud:
   enabled: true
   credentials: ~/lantern/firebase.json
-  morning_delay_min: 5     # minutes after orchestrator.sleep_end_hour
+  morning_time: "07:05"
   night_time: "23:55"
   retry_s: 300
   late_grace_min: 15       # later than this after the slot → late: true
 ```
 
-The morning time follows `orchestrator.sleep_end_hour`, so changing a participant's wake time with `participant_setup.py` moves the check-in automatically (no restart needed).
+Older robots that still run the sleep-window code report `sleep_end_hour` instead of `morning_time`; the dashboard falls back to `sleep_end_hour` + 5 min for those.
 
 ## Checking things on a robot
 

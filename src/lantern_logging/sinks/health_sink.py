@@ -24,7 +24,6 @@ class HealthSink:
         # Daily counters (reset at midnight)
         self._date = date.today()
         self._macro = 0
-        self._micro = 0
         self._nudges = 0
 
     def _disk_free_mb(self) -> int:
@@ -52,16 +51,14 @@ class HealthSink:
             self._write("day_summary", {
                 "date": self._date.isoformat(),
                 "macro": self._macro,
-                "micro": self._micro, 
                 "nudges": self._nudges,
                 "uptime_pct": round(min(100.0, uptime_s / 86400.0), 1),  # % of day
             })
-            log.info("Daily summary: macro=%d micro=%d nudges=%d", self._macro, self._micro, self._nudges)
+            log.info("Daily summary: macro=%d nudges=%d", self._macro, self._nudges)
             self._date = today
-            self._macro = self._micro = self._nudges = 0
+            self._macro = self._nudges = 0
 
     def record_macro(self): self._macro += 1
-    def record_micro(self): self._micro += 1
     def record_nudge(self): self._nudges += 1
 
     async def run(self):

@@ -178,17 +178,15 @@ def _load_breath_cfg():
 class MeditationSession:
     """Guided breathing for the Lantern.
 
-    Two modes:
-      * macro  – the original multi‑stage flow (anchor, cyclic, etc.)
-      * micro  – just 3 slow deep breaths
+    Runs the multi-stage macro flow (anchor, cyclic, etc.). With preview=True
+    the flow is truncated after the first Stage 3 reminder.
 
     Breath durations/angles are read from config. All timing is fixed.
     """
 
-    def __init__(self, kind: str = "macro", base_inflation: int = 0,
+    def __init__(self, kind: str = "macro",
                  trigger: str = "unknown", escalation: int = 0, preview: bool = False):
         self.kind = kind
-        self.base_inflation = base_inflation  # Position to return to at end of micro
         self.trigger = trigger  # What caused session start (e.g., "touch", "hold", "idle")
         self.escalation = escalation  # Number of nudges before session (0=voluntary)
         self.preview = preview  # If True, truncates after first Stage 3 reminder
@@ -377,23 +375,6 @@ class MeditationSession:
         await play_gong()
         await asyncio.sleep(3)  # Let gong finish
 
-    async def _micro_flow(self):
-        """Quick 3-breath session with gong bookends."""
-        await asyncio.gather(
-            play_gong(),
-            send_servo(0, 3000),
-        )
-        await asyncio.sleep(4)
-        
-        for i in range(3):
-            if self._cancelled.is_set(): return
-            log.info("Micro breath %d/3", i + 1)
-            await self._deep_breath()
-        
-        await play_gong()
-        await asyncio.sleep(4)
-        await send_servo(self.base_inflation, 1000)
-
     def _journal_begin(self):
         if session_journal is None:
             return
@@ -440,10 +421,7 @@ class MeditationSession:
                 "escalation": self.escalation,
             }, qos=1)
             
-            if self.kind == "micro":
-                await self._micro_flow()
-            else:
-                await self._macro_flow()
+            await self._macro_flow()
             if self._cancelled.is_set():
                 end_reason = "cancelled"
         except asyncio.CancelledError:

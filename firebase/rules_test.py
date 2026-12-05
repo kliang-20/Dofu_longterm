@@ -75,7 +75,7 @@ CASES = [
     case("robot creates its own session", "ALLOW", "create", robot("lantern-01"), session_path(), new=START),
     case("robot merges the end into its session", "ALLOW", "update", robot("lantern-01"), session_path(),
          new=END_MERGED, existing=START),
-    case("session cancelled (e.g. by sleep time)", "ALLOW", "update", robot("lantern-01"), session_path(),
+    case("session cancelled (e.g. by touch)", "ALLOW", "update", robot("lantern-01"), session_path(),
          new={**START, "status": "aborted", "end_reason": "cancelled"}, existing=START),
     case("session closed after crash/power loss", "ALLOW", "update", robot("lantern-01"), session_path(),
          new={**START, "status": "aborted", "end_reason": "interrupted"}, existing=START),
