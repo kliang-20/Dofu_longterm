@@ -16,10 +16,7 @@ NODES = [
     
     # Sensors
     ("touch",  "lantern_sensors.touch"),
-    ("current", "lantern_sensors.current"),
     ("hold", "lantern_sensors.hold"),
-    ("imu",    "lantern_sensors.imu"),
-    ("loudness", "lantern_sensors.loudness"),
     ("radar", "lantern_sensors.radar"),
     
     # Brain (DW lightweight orchestrator)

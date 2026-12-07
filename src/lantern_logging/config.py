@@ -24,22 +24,6 @@ class LoggingConfig:
     health_interval_s: int = 3600      # Hourly health checks
     daily_summary_hour: int = 0        # Generate daily summary at midnight
 
-    # IMU via SQLite (session-gated: only logs during active sessions)
-    imu_db_filename: str = "imu.sqlite"
-    imu_flush_rows: int = 250          # batch size before write
-    imu_flush_interval_ms: int = 250   # time-based flush
-    imu_keep_days: int = 30            # retention (not enforced yet but available)
-
-    # Current sensor via SQLite (session-gated: only logs during active sessions)
-    current_db_filename: str = "current.sqlite"
-    current_flush_rows: int = 200      # batch size before write
-    current_flush_interval_ms: int = 250   # time-based flush
-
-    # Loudness/microphone via SQLite (downsampled to 1 Hz)
-    loudness_db_filename: str = "loudness.sqlite"
-    loudness_flush_rows: int = 60      # ~1 minute of 1Hz data
-    loudness_flush_interval_ms: int = 5000   # flush every 5 seconds
-
     # Radar/mmWave via SQLite (presence-gated: only logs when presence detected)
     radar_db_filename: str = "radar.sqlite"
     radar_flush_rows: int = 200        # batch size before write
@@ -82,11 +66,11 @@ class LoggingConfig:
         """Get database path with YYYY-MM-DD suffix for daily rotation.
         
         Args:
-            base_filename: Base name like "imu.sqlite"
+            base_filename: Base name like "radar.sqlite"
             date: Date to use (defaults to today)
             
         Returns:
-            Path like "sqlite/imu_2025-11-24.sqlite"
+            Path like "sqlite/radar_2025-11-24.sqlite"
         """
         if date is None:
             date = datetime.now()
@@ -95,18 +79,6 @@ class LoggingConfig:
         ext = base_filename.rsplit(".", 1)[1] if "." in base_filename else "sqlite"
         daily_filename = f"{name_without_ext}_{date_str}.{ext}"
         return self.sqlite_path / daily_filename
-
-    @property
-    def imu_db_path(self) -> Path:
-        return self.get_daily_db_path(self.imu_db_filename)
-
-    @property
-    def current_db_path(self) -> Path:
-        return self.get_daily_db_path(self.current_db_filename)
-
-    @property
-    def loudness_db_path(self) -> Path:
-        return self.get_daily_db_path(self.loudness_db_filename)
 
     @property
     def radar_db_path(self) -> Path:

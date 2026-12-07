@@ -45,16 +45,6 @@ touch:                 # MPR121 capacitive sensor (lantern_sensors.touch)
   double_tap_window: 0.4
   stuck_timeout_s: 0   # >0: recalibrate if touched longer than this
   raw_publish_ms: 0    # >0: publish lantern/sensor/touch/raw for tuning
-imu:
-  addr: 0x69         # or 0x6B
-  poll_ms: 50        # 20 Hz
-  accel_range: 0x60  # 416 Hz, ±2g
-  gyro_range: 0x60   # 416 Hz, ±250 dps
-current:
-  addr: 0x40          #0x40
-  poll_ms: 50         # once per second
-  calib: 0x5E10
-  scale: 0.0001         # amps per raw unit
 speaker:
   device: voicehat
   volume: 80               # softvol Master level (0–100), set per participant
@@ -85,9 +75,6 @@ orchestrator:
     hold_s: 1.5            # pause between movements in seconds
     pulse_count: 3         # number of pulses per burst
     cooldown_s: 300        # seconds between gentle re-tings
-loudness:
-  device: plughw:1,0   # VoiceHAT card via plugin layer (avoids exclusive hw: lock)
-  offset_db: 65.0
 mmwave:
   serial_port: "/dev/serial0"     # UART device (default: /dev/serial0)
   baud_rate: 115200               # Serial baud rate (default: 115200)

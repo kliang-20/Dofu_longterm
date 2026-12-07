@@ -14,11 +14,8 @@ NODES = [
     ("vibe",   "lantern_actuators.vibe"),
     ("speaker", "lantern_actuators.speaker"),
     
-    # Sensors    mosquitto_sub -t "lantern/sensor/imu" -v
+    # Sensors    mosquitto_sub -t "lantern/sensor/radar" -v
     ("touch",  "lantern_sensors.touch"),
-    ("current", "lantern_sensors.current"),
-    ("imu",    "lantern_sensors.imu"),
-    ("loudness", "lantern_sensors.loudness"),
     ("radar", "lantern_sensors.radar"),
     
     # Brain

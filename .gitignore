@@ -10,8 +10,10 @@ __pycache__/
 # Runtime data and participant logs (never commit)
 data/
 
-# Robot credentials (normally live at ~/lantern/firebase.json on the Pi, not here)
+# Per-robot files that live inside ~/lantern on each Pi (never commit)
+/firebase.json
 firebase-credentials*.json
+venv/
 
 # Background music tracks are over GitHub's 100 MB per-file limit; keep them in the zip / shared drive
 src/lantern_actuators/music/birds.wav

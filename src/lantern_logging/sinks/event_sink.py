@@ -25,8 +25,7 @@ class EventSink:
     """Selective event sink that logs important discrete events.
 
     Logs: touch gestures, hold state changes, FSM transitions,
-          modulation changes, and session lifecycle.
-    Phase transitions are omitted — they are stamped on every current_sample row.
+          breathing-phase transitions, and session lifecycle.
     """
     
     def __init__(self, cfg: LoggingConfig, session_id_getter):
@@ -53,6 +52,8 @@ class EventSink:
                     self._on_gesture(payload)
                 elif t == "lantern/state/fsm":
                     self._on_fsm(payload)
+                elif t == "lantern/state/meditation":
+                    self._on_phase(payload)
                 elif t == "lantern/event/meditation_session_started":
                     self._on_session_start(payload)
                 elif t == "lantern/event/meditation_session_finished":
@@ -79,6 +80,10 @@ class EventSink:
             "to": p.get("state", "unknown"),
             "trigger": p.get("trigger", "unknown"),
         })
+
+    def _on_phase(self, p: dict) -> None:
+        """Log breathing-phase transitions (inhale / pause_in / exhale / pause_out)."""
+        self._log("phase", {"phase": p.get("phase", "unknown")})
 
     def _on_session_start(self, p: dict) -> None:
         """Log session start."""

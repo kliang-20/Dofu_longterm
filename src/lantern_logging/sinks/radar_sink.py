@@ -14,6 +14,7 @@ class RadarSample:
     mono_ts: float
     presence: bool
     distance: int  # cm
+    session_id: str  # session active when the sample arrived ("" if none)
 
 class RadarSink(DailyRotationMixin):
     """Radar/mmWave presence detection sink backed by SQLite in WAL mode.
@@ -56,7 +57,15 @@ class RadarSink(DailyRotationMixin):
                 # (when _last_presence was True) is written as a departure row.
                 if presence or self._last_presence:
                     self._on_sample(payload)
-                    await self._maybe_flush()
+                    if presence:
+                        await self._maybe_flush()
+                    else:
+                        # Departure: the radar may now stay silent for hours, so
+                        # write everything immediately instead of waiting for the
+                        # next presence reading.
+                        self._check_and_rotate_db(lambda: self.cfg.radar_db_path)
+                        self._flush()
+                        self.last_flush = time.time()
                 self._last_presence = presence
             except Exception:
                 log.exception("RadarSink error")
@@ -67,6 +76,7 @@ class RadarSink(DailyRotationMixin):
             mono_ts=time.monotonic(),
             presence=bool(p.get("presence", False)),
             distance=int(p.get("distance", 0)),
+            session_id=self.session_id_getter() or "",
         )
         self.buf.append(s)
 
@@ -82,8 +92,8 @@ class RadarSink(DailyRotationMixin):
     def _flush(self):
         if not self.buf:
             return
-        sid = self.session_id_getter() or ""
-        rows = [(s.ts, s.mono_ts, self.device_id, sid, 1 if s.presence else 0, s.distance) for s in self.buf]
+        rows = [(s.ts, s.mono_ts, self.device_id, s.session_id, 1 if s.presence else 0, s.distance)
+                for s in self.buf]
         cur = self.conn.cursor()
         cur.executemany("""INSERT INTO radar_sample(ts, mono_ts, device_id, session_id, presence, distance)
                           VALUES(?,?,?,?,?,?)""", rows)
@@ -91,5 +101,7 @@ class RadarSink(DailyRotationMixin):
         self.buf.clear()
 
     def close(self):
-        self._flush()
-        self.conn.close()
+        if self.conn is not None:
+            self._flush()
+            self.conn.close()
+            self.conn = None
