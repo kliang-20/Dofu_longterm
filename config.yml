@@ -34,7 +34,7 @@ led:
   freq: 100            # PWM frequency in Hz
   default_brightness: 0.8
 touch:                 # GPIO touch button (lantern_sensors.touch) - starts sessions
-  pin: 4               # BCM pin number
+  pin: 25              # BCM pin number
   bounce_time: 0.005   # s; None/0 disables
   hold_time: 5.0       # seconds of continuous touch for a 'hold' gesture (starts a session)
   double_tap_window: 0.4

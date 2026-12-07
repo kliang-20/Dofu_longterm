@@ -6,7 +6,7 @@ Standalone test for touch sensor (GPIO button).
 Watches pin state, detects double-taps and holds without MQTT.
 
 Usage:
-    python3 test_touch.py [--pin 4] [--hold-time 1.5] [--double-tap-window 0.4]
+    python3 test_touch.py [--pin 25] [--hold-time 1.5] [--double-tap-window 0.4]
 
 Depends on:
     - gpiozero

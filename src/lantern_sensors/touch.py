@@ -32,7 +32,7 @@ Device.pin_factory = gpiozero.pins.pigpio.PiGPIOFactory()
 # Configuration (config.yml, section `touch:`; every key is optional)
 # -----------------------------------------------------------------------------
 CFG                 = load("touch")
-PIN: int            = CFG.get("pin", 4)                   # BCM pin number
+PIN: int            = CFG.get("pin", 25)                   # BCM pin number
 BOUNCE: Optional[float] = CFG.get("bounce_time", 0.005)   # s; <=5 ms good, None disables
 HOLD_TIME: float    = CFG.get("hold_time", 5.0)           # seconds required for a hold
 DOUBLE_TAP_WINDOW: float = CFG.get("double_tap_window", 0.4)  # max gap for double‑tap (s)
