@@ -58,10 +58,11 @@ class DeploymentTracker:
         """Initialize a new deployment."""
         # Allow deployment_start to be set from config if present
         cfg = load("deployment") or {}
-        start_str = cfg.get("deployment_start")
-        if start_str:
+        start = cfg.get("deployment_start")
+        if start:
             try:
-                self.deployment_start = date.fromisoformat(start_str)
+                # YAML reads an unquoted 2026-12-12 as a date object, not a string
+                self.deployment_start = start if isinstance(start, date) else date.fromisoformat(str(start))
             except Exception as e:
                 log.warning(f"Invalid deployment_start in config: {e}")
                 self.deployment_start = date.today()

@@ -33,18 +33,21 @@ led:
   pin: 26
   freq: 100            # PWM frequency in Hz
   default_brightness: 0.8
-touch:                 # MPR121 capacitive sensor (lantern_sensors.touch)
+touch:                 # GPIO touch button (lantern_sensors.touch) - starts sessions
+  pin: 4               # BCM pin number
+  bounce_time: 0.005   # s; None/0 disables
+  hold_time: 5.0       # seconds of continuous touch for a 'hold' gesture (starts a session)
+  double_tap_window: 0.4
+hold:                  # MPR121 capacitive held-state sensor (lantern_sensors.hold) - logging only
   addr: 0x5A           # I2C address (ADDR pin to GND/floating)
   poll_ms: 50
-  electrodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]  # pads that count as a hold
+  electrodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]  # pads that count as held
   min_electrodes: 1    # how many must be touched at once
   touch_threshold: 35  # delta to count as touched (bench touch delta ~100-145)
   release_threshold: 20
   baseline_mode: slow  # slow | fast | fixed
-  hold_time: 5.0       # seconds of continuous touch for a 'hold' gesture
-  double_tap_window: 0.4
-  stuck_timeout_s: 0   # >0: recalibrate if touched longer than this
-  raw_publish_ms: 0    # >0: publish lantern/sensor/touch/raw for tuning
+  stuck_timeout_s: 0   # >0: recalibrate if held longer than this
+  raw_publish_ms: 0    # >0: publish lantern/sensor/hold/raw for tuning
 speaker:
   device: voicehat
   volume: 80               # softvol Master level (0–100), set per participant

@@ -274,6 +274,13 @@ class LanternOrchestrator:
             session_journal.reconcile_open("interrupted")
         except Exception:
             log.exception("Session journal reconcile failed")
+
+        # Likewise clear the retained "current session" topic. A session that was
+        # killed mid-run never cleared it, so logging would tag every radar row and
+        # event with that dead session_id after the restart.
+        await mqtt_publish("lantern/state/session",
+                           {"session_id": None, "ts": datetime.now().timestamp()},
+                           qos=1, retain=True)
         
         # Set initial state
         await self._start_state_sequence()  # Start IDLE sequence

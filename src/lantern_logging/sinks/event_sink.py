@@ -24,7 +24,8 @@ def _topic_str(t: Any) -> str:
 class EventSink:
     """Selective event sink that logs important discrete events.
 
-    Logs: touch gestures, hold state changes, FSM transitions,
+    Logs: touch button state and gestures, held/released changes from the
+          MPR121 (only while a session is running), FSM transitions,
           breathing-phase transitions, and session lifecycle.
     """
     
@@ -34,10 +35,12 @@ class EventSink:
         self.device_id = getpass.getuser()
         self.wal = JSONLWal(cfg.events_path, cfg.events_rotate_mb, cfg.events_rotate_seconds)
         self._last_touch_state: Optional[bool] = None
+        self._last_held: Optional[bool] = None
 
-    def _log(self, event_type: str, data: dict) -> None:
+    def _log(self, event_type: str, data: dict, session_id: Optional[str] = None) -> None:
         """Write event to WAL."""
-        evt = make_event(event_type, {"dev": self.device_id, **data}, time.time(), self.session_id_getter())
+        sid = session_id or self.session_id_getter()
+        evt = make_event(event_type, {"dev": self.device_id, **data}, time.time(), sid)
         self.wal.append(evt)
 
     async def run(self):
@@ -50,6 +53,8 @@ class EventSink:
                     self._on_touch(payload)
                 elif t == "lantern/sensor/touch/gesture":
                     self._on_gesture(payload)
+                elif t == "lantern/sensor/hold":
+                    self._on_hold(payload)
                 elif t == "lantern/state/fsm":
                     self._on_fsm(payload)
                 elif t == "lantern/state/meditation":
@@ -73,6 +78,14 @@ class EventSink:
         """Log touch gestures."""
         self._log("touch", {"gesture": p.get("gesture", "unknown")})
 
+    def _on_hold(self, p: dict) -> None:
+        """Log held/released changes, but only while a session is running."""
+        held = bool(p.get("held", False))
+        changed = held != self._last_held
+        self._last_held = held
+        if changed and self.session_id_getter():
+            self._log("hold", {"held": held})
+
     def _on_fsm(self, p: dict) -> None:
         """Log FSM state transitions."""
         self._log("fsm", {
@@ -86,13 +99,16 @@ class EventSink:
         self._log("phase", {"phase": p.get("phase", "unknown")})
 
     def _on_session_start(self, p: dict) -> None:
-        """Log session start."""
+        """Log session start, plus whether the lantern is already being held."""
+        sid = p.get("session_id")
         self._log("session_start", {
-            "id": p.get("session_id", "unknown"),
+            "id": sid or "unknown",
             "kind": p.get("kind", "unknown"),
             "trigger": p.get("trigger", "unknown"),
             "escalation": p.get("escalation", 0),
-        })
+        }, session_id=sid)
+        if self._last_held is not None:
+            self._log("hold", {"held": self._last_held}, session_id=sid)
 
     def _on_session_end(self, p: dict) -> None:
         """Log session end."""

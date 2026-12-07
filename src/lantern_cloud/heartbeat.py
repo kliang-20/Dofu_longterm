@@ -71,6 +71,7 @@ EXPECTED_NODES = {
     "vibe": "lantern_actuators.vibe",
     "speaker": "lantern_actuators.speaker",
     "touch": "lantern_sensors.touch",
+    "hold": "lantern_sensors.hold",
     "radar": "lantern_sensors.radar",
     "brain": "lantern_brain.orchestrator",
     "logging": "lantern_logging.supervisor",

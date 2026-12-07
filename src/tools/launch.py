@@ -15,7 +15,8 @@ NODES = [
     ("speaker", "lantern_actuators.speaker"),
     
     # Sensors    mosquitto_sub -t "lantern/sensor/radar" -v
-    ("touch",  "lantern_sensors.touch"),
+    ("touch",  "lantern_sensors.touch"),   # GPIO button: hold gesture starts a session
+    ("hold",   "lantern_sensors.hold"),    # MPR121: held state, logged during sessions
     ("radar", "lantern_sensors.radar"),
     
     # Brain
