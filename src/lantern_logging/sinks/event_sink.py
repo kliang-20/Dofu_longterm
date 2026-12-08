@@ -105,7 +105,7 @@ class EventSink:
             "id": sid or "unknown",
             "kind": p.get("kind", "unknown"),
             "trigger": p.get("trigger", "unknown"),
-            "escalation": p.get("escalation", 0),
+            "base_inflation": p.get("base_inflation"),
         }, session_id=sid)
         if self._last_held is not None:
             self._log("hold", {"held": self._last_held}, session_id=sid)

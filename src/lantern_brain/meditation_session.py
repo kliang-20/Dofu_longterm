@@ -1,6 +1,7 @@
 import asyncio, random, time
 import logging
 from datetime import datetime
+from typing import Optional
 from lantern_common.mqtt import mqtt_publish
 
 try:  # cloud session records; never let this break a session
@@ -185,10 +186,11 @@ class MeditationSession:
     """
 
     def __init__(self, kind: str = "macro",
-                 trigger: str = "unknown", escalation: int = 0, preview: bool = False):
+                 trigger: str = "unknown", base_inflation: Optional[int] = None,
+                 preview: bool = False):
         self.kind = kind
         self.trigger = trigger  # What caused session start (e.g., "touch", "hold", "idle")
-        self.escalation = escalation  # Number of nudges before session (0=voluntary)
+        self.base_inflation = base_inflation  # resting inflation (0-100) when the session began; rises with missed days
         self.preview = preview  # If True, truncates after first Stage 3 reminder
         self.session_id = f"md-{kind}-{time.time()}"
         self._start_time = time.time()
@@ -384,7 +386,7 @@ class MeditationSession:
             self._journal_start = session_journal.start_record(
                 doc_id=session_journal.doc_id_for(started, kind),
                 session_id=self.session_id, kind=kind, trigger=self.trigger,
-                escalation=self.escalation, guide_id=_get_guide_id(), started=started)
+                base_inflation=self.base_inflation, guide_id=_get_guide_id(), started=started)
             session_journal.append(self._journal_start)
         except Exception:
             log.exception("Session journal start failed")
@@ -418,7 +420,7 @@ class MeditationSession:
                 "session_id": self.session_id,
                 "kind": self.kind,
                 "trigger": self.trigger,
-                "escalation": self.escalation,
+                "base_inflation": self.base_inflation,
             }, qos=1)
             
             await self._macro_flow()

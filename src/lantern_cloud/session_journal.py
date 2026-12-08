@@ -22,9 +22,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from lantern_common.version import software_version
+
 log = logging.getLogger("lantern.session_journal")
 
-SCHEMA_VERSION = 1
+# 2: `escalation` (always 0) replaced by `base_inflation`; `sw_version` is the git commit
+#    recorded when the session starts.
+SCHEMA_VERSION = 2
 FILENAME = "session_journal.jsonl"
 
 
@@ -120,11 +124,12 @@ def reconcile_open(reason: str = "interrupted", path: Optional[Path] = None) -> 
 
 
 def start_record(*, doc_id: str, session_id: str, kind: str, trigger: str,
-                 escalation: int, guide_id: str, started: datetime) -> dict:
+                 base_inflation: Optional[int], guide_id: str, started: datetime) -> dict:
     return {
         "event": "start", "schema_version": SCHEMA_VERSION,
+        "sw_version": software_version(),
         "doc_id": doc_id, "session_id": session_id, "type": kind,
-        "trigger": trigger, "escalation": escalation, "guide_id": guide_id,
+        "trigger": trigger, "base_inflation": base_inflation, "guide_id": guide_id,
         "started_at": started.isoformat(timespec="seconds"),
         "study_date": study_date(started),
     }
@@ -134,7 +139,8 @@ def end_record(start: dict, ended: datetime, *, status: str, end_reason: str,
                duration_s: Optional[float] = None, cancel_cause: Optional[str] = None,
                bg_music: Optional[str] = None) -> dict:
     return {
-        "event": "end", "schema_version": SCHEMA_VERSION,
+        "event": "end", "schema_version": start.get("schema_version", SCHEMA_VERSION),
+        "sw_version": start.get("sw_version"),
         "doc_id": start["doc_id"], "session_id": start.get("session_id"),
         "type": start["type"], "study_date": start["study_date"],
         "started_at": start.get("started_at"),

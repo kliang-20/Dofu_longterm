@@ -94,6 +94,7 @@ class LanternOrchestrator:
         # Task management - only one sequence task runs at a time
         self._sequence_task: Optional[asyncio.Task] = None
         self._current_session = None  # MeditationSession being run, if any
+        self._entered_reason = ""     # trigger that led to the current state
         self._transition_lock = asyncio.Lock()
         
         # Initialize FSM
@@ -134,6 +135,9 @@ class LanternOrchestrator:
         # Use detailed trigger_reason if available, otherwise use FSM trigger name
         reason = self.context.trigger_reason if self.context.trigger_reason else trigger
         self.context.trigger_reason = ""  # Reset after use
+        # Keep why we entered this state: the session runner starts after this
+        # callback and needs it for the session record (was always "unknown").
+        self._entered_reason = reason
         asyncio.create_task(self._publish_state_change(from_state, reason))
     
     async def _publish_state_change(self, from_state: str, trigger: str):
@@ -422,8 +426,9 @@ class LanternOrchestrator:
             log.info("Starting full meditation session")
             
             from lantern_brain.meditation_session import MeditationSession
-            trigger = self.context.trigger_reason or "unknown"
-            session = MeditationSession(kind="macro", trigger=trigger)
+            trigger = self._entered_reason or "unknown"
+            session = MeditationSession(kind="macro", trigger=trigger,
+                                        base_inflation=self.deployment.get_current_base_inflation())
             self._current_session = session
             await session.run()
             

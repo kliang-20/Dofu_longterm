@@ -56,12 +56,13 @@ from typing import Any, Optional
 import psutil
 
 from lantern_common.config import load
+from lantern_common.version import software_version
 from lantern_cloud import session_journal
 from lantern_cloud.netinfo import get_network_info
 
 log = logging.getLogger("lantern.cloud")
 
-SW_VERSION = "1.1.0"
+SW_VERSION = software_version()   # git commit this checkout is on
 TICK_S = 30
 PRUNE_DAYS = 14
 
@@ -256,11 +257,12 @@ def session_item(rec: dict) -> Optional[dict]:
         "session_id": rec.get("session_id"),
         "type": rec.get("type"),
         "study_date": rec.get("study_date"),
-        "sw_version": SW_VERSION,
+        # Version the session ran on (older journal lines lack it: fall back to ours).
+        "sw_version": rec.get("sw_version") or SW_VERSION,
     }
     if ev == "start":
         fields = {**common, "status": "in_progress", "trigger": rec.get("trigger"),
-                  "escalation": rec.get("escalation"), "guide_id": rec.get("guide_id"),
+                  "base_inflation": rec.get("base_inflation"), "guide_id": rec.get("guide_id"),
                   "started_at": rec.get("started_at")}
     else:
         fields = {**common, "status": rec.get("status"), "end_reason": rec.get("end_reason"),
