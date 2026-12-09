@@ -9,6 +9,10 @@ is the GPIO touch button (lantern_sensors.touch).
 State (retained):
   lantern/sensor/hold             {"held": true/false}
 
+Per-reading sample (every poll, for the touch log in lantern_logging):
+  lantern/sensor/hold/sample      {"mask": int, "delta": [12 ints], "ts": float}
+  mask bit i = pad i is touched; delta = baseline - filtered (bigger = stronger touch)
+
 Debug stream (only when hold.raw_publish_ms > 0):
   lantern/sensor/hold/raw         {"filt": [...], "base": [...], "delta": [...],
                                    "mask": int, "ts": float}
@@ -259,12 +263,18 @@ async def hold_loop(stop: asyncio.Event) -> None:
                 held, touch_start = False, None
                 await _publish_state(False)
 
+        delta = [base[i] - filt[i] for i in range(12)]
+        if not PRINT_ONLY:
+            # Every reading; the logging node decides what to keep
+            # (all of them during a session, only touched ones otherwise).
+            await mqtt_publish("lantern/sensor/hold/sample",
+                               {"mask": mask, "delta": delta, "ts": time.time()}, qos=0)
+
         if RAW_PUBLISH_MS and not PRINT_ONLY and now - last_raw >= RAW_PUBLISH_MS / 1000:
             last_raw = now
             await mqtt_publish("lantern/sensor/hold/raw", {
                 "filt": filt, "base": base,
-                "delta": [base[i] - filt[i] for i in range(12)],
-                "mask": mask, "ts": time.time()}, qos=0)
+                "delta": delta, "mask": mask, "ts": time.time()}, qos=0)
 
         if PRINT_ONLY and now - last_print >= 0.2:
             last_print = now

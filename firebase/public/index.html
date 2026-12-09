@@ -80,6 +80,7 @@ const firebaseConfig = {
   projectId: "dofu-test"
 };
 const MORNING_GRACE_MIN = 60;   // flag "missed morning" this long after the morning check-in time
+const RTC_MAX_DRIFT_S   = 120;  // warn when the DS3231 and system clock disagree by more than this
 const NIGHT_GRACE_MIN   = 45;   // flag "missed night" this long after night_time
 const DAYS = 7;
 
@@ -153,6 +154,11 @@ function assess(dev) {
   if (s.nodes_down?.length) problems.push(`nodes down: ${s.nodes_down.join(", ")}`);
   if (s.mqtt_ok === false) problems.push("MQTT broker unreachable");
   if (s.ntp_synced === false) warnings.push("clock not NTP-synced");
+  const rtc = s.rtc;   // older robots don't report it
+  if (rtc && rtc.present === false) problems.push("RTC (DS3231) not detected");
+  else if (rtc && rtc.error) warnings.push(`RTC unreadable (coin cell?): ${rtc.error}`);
+  else if (rtc && rtc.drift_s != null && Math.abs(rtc.drift_s) > RTC_MAX_DRIFT_S)
+    warnings.push(`RTC off by ${rtc.drift_s} s (coin cell?)`);
   if (s.disk_free_mb != null && s.disk_free_mb < 500) warnings.push(`low disk (${s.disk_free_mb} MB)`);
   if (s.cpu_temp_c != null && s.cpu_temp_c > 75) warnings.push(`hot (${s.cpu_temp_c}°C)`);
   if (r.last_ping?.session?.state_file_ok === false) warnings.push("deployment_state.json unreadable");

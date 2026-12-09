@@ -332,6 +332,25 @@ def _cmd(args: list[str]) -> Optional[str]:
         return None
 
 
+def rtc_summary(rtc_dir: Path = Path("/sys/class/rtc/rtc0")) -> dict:
+    """DS3231 battery-backed clock: is it there, and does it agree with system time?
+
+    The RTC is what gives a robot the right date after a reboot without internet.
+    A flat coin cell or a dead/missing chip shows up here as present=False, a read
+    error, or a large drift, before it silently puts data under the wrong day.
+    Readable without root via sysfs; since_epoch is the RTC time in seconds.
+    """
+    if not rtc_dir.exists():
+        return {"present": False, "name": None, "drift_s": None, "error": None}
+    name = None
+    try:
+        name = (rtc_dir / "name").read_text().strip()
+        rtc_s = int((rtc_dir / "since_epoch").read_text().strip())
+        return {"present": True, "name": name, "drift_s": int(rtc_s - time.time()), "error": None}
+    except Exception as e:   # e.g. EINVAL when the chip lost power and its time is invalid
+        return {"present": True, "name": name, "drift_s": None, "error": str(e)[:120]}
+
+
 def system_summary(cfg: CloudConfig) -> dict:
     temp = None
     try:
@@ -366,6 +385,7 @@ def system_summary(cfg: CloudConfig) -> dict:
         "disk_free_mb": disk_free_mb,
         "mqtt_ok": mqtt_ok,
         "ntp_synced": None if ntp is None else ntp == "yes",
+        "rtc": rtc_summary(),
         "nodes": nodes,
         "nodes_down": [n for n, ok in nodes.items() if not ok],
         "hostname": socket.gethostname(),

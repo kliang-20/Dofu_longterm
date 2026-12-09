@@ -7,6 +7,7 @@ from .config import LoggingConfig
 from .sinks import (
     EventSink,
     RadarSink,
+    TouchSink,
     HealthSink,
 )
 from .session_index import SessionIndex
@@ -89,16 +90,19 @@ async def start_logging(cfg: Optional[LoggingConfig] = None):
     # Initialize all sinks
     event_sink = EventSink(cfg, get_session_id)
     radar_sink = RadarSink(cfg, get_session_id)
+    touch_sink = TouchSink(cfg, get_session_id)
     _health_sink = HealthSink(cfg, get_session_id)
-    _closables[:] = [radar_sink, event_sink]
+    _closables[:] = [radar_sink, touch_sink, event_sink]
     # Start all sink tasks
     _tasks.append(asyncio.create_task(event_sink.run()))
     _tasks.append(asyncio.create_task(radar_sink.run()))
+    _tasks.append(asyncio.create_task(touch_sink.run()))
     _tasks.append(asyncio.create_task(_health_sink.run()))
     _tasks.append(asyncio.create_task(_session_watcher(cfg)))
     _tasks.append(asyncio.create_task(_fsm_watcher()))
 
-    log.info("lantern_logging started: Radar(presence), Events(discrete), Health(hourly)")
+    log.info("lantern_logging started: Radar(presence), Touch(session + touched), "
+             "Events(discrete), Health(hourly)")
 
 async def stop_logging():
     global _health_sink

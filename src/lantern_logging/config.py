@@ -29,6 +29,11 @@ class LoggingConfig:
     radar_flush_rows: int = 200        # batch size before write
     radar_flush_interval_ms: int = 250     # time-based flush
 
+    # MPR121 per-pad readings via SQLite (every reading in sessions, touched-only outside)
+    touch_db_filename: str = "touch.sqlite"
+    touch_flush_rows: int = 200        # ~10 s at 20 Hz
+    touch_flush_interval_ms: int = 1000
+
 
     @classmethod
     def from_external(cls) -> "LoggingConfig":
@@ -84,3 +89,6 @@ class LoggingConfig:
     def radar_db_path(self) -> Path:
         return self.get_daily_db_path(self.radar_db_filename)
 
+    @property
+    def touch_db_path(self) -> Path:
+        return self.get_daily_db_path(self.touch_db_filename)
